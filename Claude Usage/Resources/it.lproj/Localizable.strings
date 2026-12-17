@@ -520,6 +520,8 @@
 "profiles.created" = "Creato";
 "profiles.cli_synced" = "CLI Sincronizzato";
 "profiles.rename" = "Rinomina profilo";
+"profiles.move_up" = "Sposta su";
+"profiles.move_down" = "Sposta giù";
 "profiles.activate" = "Attiva profilo";
 "profiles.delete" = "Elimina profilo";
 "profiles.delete_title" = "Elimina Profilo";

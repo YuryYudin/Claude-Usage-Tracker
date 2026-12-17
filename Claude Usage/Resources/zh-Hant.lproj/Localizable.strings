@@ -509,6 +509,8 @@
 "profiles.created" = "已建立";
 "profiles.cli_synced" = "CLI 已同步";
 "profiles.rename" = "重新命名設定檔";
+"profiles.move_up" = "上移";
+"profiles.move_down" = "下移";
 "profiles.activate" = "啟用設定檔";
 "profiles.delete" = "刪除設定檔";
 "profiles.delete_title" = "刪除設定檔";

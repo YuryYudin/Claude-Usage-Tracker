@@ -500,6 +500,8 @@
 "profiles.created" = "Créé";
 "profiles.cli_synced" = "CLI Synchronisé";
 "profiles.rename" = "Renommer le profil";
+"profiles.move_up" = "Monter";
+"profiles.move_down" = "Descendre";
 "profiles.activate" = "Activer le profil";
 "profiles.delete" = "Supprimer le profil";
 "profiles.delete_title" = "Supprimer le Profil";

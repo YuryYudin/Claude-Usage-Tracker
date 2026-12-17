@@ -508,6 +508,8 @@
 "profiles.created" = "Created";
 "profiles.cli_synced" = "CLI Synced";
 "profiles.rename" = "Rename profile";
+"profiles.move_up" = "Move up";
+"profiles.move_down" = "Move down";
 "profiles.activate" = "Activate profile";
 "profiles.delete" = "Delete profile";
 "profiles.delete_title" = "Delete Profile";

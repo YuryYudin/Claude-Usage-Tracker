@@ -508,6 +508,8 @@
 "profiles.created" = "Створено";
 "profiles.cli_synced" = "CLI синхронізовано";
 "profiles.rename" = "Перейменувати профіль";
+"profiles.move_up" = "Перемістити вгору";
+"profiles.move_down" = "Перемістити вниз";
 "profiles.activate" = "Активувати профіль";
 "profiles.delete" = "Видалити профіль";
 "profiles.delete_title" = "Видалити профіль";

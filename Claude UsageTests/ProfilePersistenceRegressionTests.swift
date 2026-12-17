@@ -44,6 +44,31 @@ final class ProfilePersistenceRegressionTests: XCTestCase {
         }
     }
 
+    func testMoveProfilePersistsOrderAndClampsAtEdges() throws {
+        try fixture { _, store, _, manager in
+            let b = try XCTUnwrap(manager.profiles.first { $0.name == "B" })
+            XCTAssertTrue(manager.moveProfile(b.id, by: -1))
+            XCTAssertEqual(manager.profiles.map(\.name), ["B", "A"])
+            XCTAssertEqual(store.loadProfiles().map(\.name), ["B", "A"])
+
+            XCTAssertFalse(manager.moveProfile(b.id, by: -1), "already first")
+            XCTAssertFalse(manager.moveProfile(UUID(), by: 1), "unknown profile")
+            XCTAssertTrue(manager.moveProfile(b.id, by: 5), "clamped to the end")
+            XCTAssertEqual(manager.profiles.map(\.name), ["A", "B"])
+            XCTAssertEqual(store.loadProfiles().map(\.name), ["A", "B"])
+        }
+    }
+
+    func testRejectedMoveKeepsCurrentOrder() throws {
+        try fixture { defaults, _, _, manager in
+            let external = try JSONEncoder().encode([Profile(name: "External")])
+            defaults.set(external, forKey: "profiles_v3")
+            XCTAssertFalse(manager.moveProfile(manager.profiles[1].id, by: -1))
+            XCTAssertEqual(manager.profiles.map(\.name), ["A", "B"])
+            XCTAssertEqual(defaults.data(forKey: "profiles_v3"), external)
+        }
+    }
+
     func testRejectedCreationNeverAddsAnUnpersistedAccount() throws {
         try fixture { defaults, _, _, manager in
             let external = try JSONEncoder().encode([Profile(name: "External")])

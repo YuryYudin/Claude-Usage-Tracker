@@ -15,7 +15,7 @@ Based on upstream v3.3.0, this fork includes:
 - **Codex through the local CLI or SSH**, with per-account executables, homes and quota selection. Upstream's HTTP connection is also available.
 - **Z.ai GLM Coding Plan** quota monitoring.
 - **Kimi Code subscriptions**, including Kimi.ai/Kimi.com region selection, OpenCode credential import, five-hour and available weekly/monthly quota windows.
-- **Desktop widgets for up to eight accounts** in Large and Extra Large, with readable content when the desktop loses focus.
+- **Desktop widgets for up to eight accounts** in Large and Extra Large, with readable content when the desktop loses focus; reorder accounts with the up/down arrows in Settings → Manage Profiles.
 - **Guarded account migration and credential persistence**, preserving account IDs, settings, history and provider-specific connections.
 
 ## Privacy changes

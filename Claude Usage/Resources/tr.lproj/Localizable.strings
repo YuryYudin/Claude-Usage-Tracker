@@ -508,6 +508,8 @@
 "profiles.created" = "Oluşturulma";
 "profiles.cli_synced" = "CLI Senkronize";
 "profiles.rename" = "Profili yeniden adlandır";
+"profiles.move_up" = "Yukarı taşı";
+"profiles.move_down" = "Aşağı taşı";
 "profiles.activate" = "Profili etkinleştir";
 "profiles.delete" = "Profili sil";
 "profiles.delete_title" = "Profili Sil";

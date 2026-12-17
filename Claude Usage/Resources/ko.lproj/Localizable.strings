@@ -114,6 +114,8 @@
 "profiles.created" = "생성됨";
 "profiles.cli_synced" = "CLI 동기화됨";
 "profiles.rename" = "프로필 이름 변경";
+"profiles.move_up" = "위로 이동";
+"profiles.move_down" = "아래로 이동";
 "profiles.activate" = "프로필 활성화";
 "profiles.delete" = "프로필 삭제";
 "profiles.delete_title" = "프로필 삭제";

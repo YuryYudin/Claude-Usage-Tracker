@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Google Antigravity quota through the user's signed-in `agy` CLI, with per-profile choice of the Claude & GPT or Gemini pool, popover rows for every window, desktop widget and history support. No tokens are used and no Google credential is stored.
+- Profiles can be reordered with the up/down arrows in Settings → Manage Profiles. Desktop widgets and the popover list profiles in this order.
 
 ### Fixed
 

@@ -508,6 +508,8 @@
 "profiles.created" = "Đã tạo";
 "profiles.cli_synced" = "Đã đồng bộ CLI";
 "profiles.rename" = "Đổi tên hồ sơ";
+"profiles.move_up" = "Di chuyển lên";
+"profiles.move_down" = "Di chuyển xuống";
 "profiles.activate" = "Kích hoạt hồ sơ";
 "profiles.delete" = "Xoá hồ sơ";
 "profiles.delete_title" = "Xoá hồ sơ";
