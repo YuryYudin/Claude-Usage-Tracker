@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unchanged profile secrets are no longer re-verified against the Keychain on every refresh (upstream #371, issue #366).
 - Switching profile from the popover no longer crashes (upstream #386).
 - Reset times with or without fractional seconds are parsed (upstream #392).
-- A quota window that starts for the first time is no longer recorded as a reset in history.
+- History: a quota window that starts for the first time is no longer recorded as a reset, a used window that expires before the next use is recorded once, and a window that briefly reports no reset time is kept.
 
 ### Distribution
 
