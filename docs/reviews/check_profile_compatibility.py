@@ -25,7 +25,7 @@ def source(ref, path):
 
 STUBS = """
 import Foundation
-struct ClaudeUsage: Codable, Equatable {}
+struct ClaudeUsage: Codable, Equatable { var hasSessionLimit: Bool { true } }
 struct APIUsage: Codable, Equatable {}
 final class ClaudeCodeSyncService {
     static let shared = ClaudeCodeSyncService()
