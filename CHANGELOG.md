@@ -5,6 +5,23 @@ All notable changes to Claude Usage Tracker will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Google Antigravity quota through the user's signed-in `agy` CLI, with per-profile choice of the Claude & GPT or Gemini pool, popover rows for every window, desktop widget and history support. No tokens are used and no Google credential is stored.
+
+### Fixed
+
+- Unchanged profile secrets are no longer re-verified against the Keychain on every refresh (upstream #371, issue #366).
+- Switching profile from the popover no longer crashes (upstream #386).
+- Reset times with or without fractional seconds are parsed (upstream #392).
+- A quota window that starts for the first time is no longer recorded as a reset in history.
+
+### Distribution
+
+- Build 27. The widget snapshot format is version 6; app and widget must be updated together.
+
 ## [3.4.0] - 2026-11-02
 
 First release of the YuryYudin fork, based on upstream v3.3.0.

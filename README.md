@@ -1,6 +1,6 @@
 # Claude Usage Tracker
 
-A macOS menu bar app for Claude, OpenAI Codex, Z.ai GLM and Kimi Code.
+A macOS menu bar app for Claude, OpenAI Codex, Z.ai GLM, Kimi Code and Google Antigravity.
 
 [![Download for macOS](.github/download-macos.svg)](https://github.com/YuryYudin/Claude-Usage-Tracker/releases/latest/download/Claude-Usage.zip)
 
@@ -36,11 +36,11 @@ disabled to protect the additional providers and migrated configuration.
 
 ## Overview
 
-Claude Usage Tracker is a native macOS menu bar application for monitoring Claude, Codex, Z.ai GLM and Kimi Code accounts. It displays the quota windows reported by each provider, keeps local usage history and publishes desktop widgets. Claude accounts also support model-specific usage and API billing views.
+Claude Usage Tracker is a native macOS menu bar application for monitoring Claude, Codex, Z.ai GLM, Kimi Code and Google Antigravity accounts. It displays the quota windows reported by each provider, keeps local usage history and publishes desktop widgets. Claude accounts also support model-specific usage and API billing views.
 
 ### Key Capabilities
 
-- **Multi-Provider Support**: Track Claude, OpenAI Codex, Z.ai GLM and Kimi Code with separate credentials and quota windows for each account
+- **Multi-Provider Support**: Track Claude, OpenAI Codex, Z.ai GLM, Kimi Code and Google Antigravity with separate credentials and quota windows for each account
 - **Dynamic Island (Beta)**: A minimal notch HUD showing what Claude Code is doing in real time — current tool, session status, and a pulse when Claude needs your input
 - **Multi-Profile Support**: Manage unlimited Claude accounts with isolated credentials and settings
 - **Terminal Launchers**: Install a `claude-<profile>` command per profile — each opens Claude Code with that profile's own login while plain `claude` follows the active profile
@@ -105,7 +105,7 @@ Claude Usage Tracker is a native macOS menu bar application for monitoring Claud
 Before installing Claude Usage Tracker, ensure you have:
 
 - **macOS 13.0 (Ventura) or later** (desktop widgets need macOS 14) - Check: Apple menu → About This Mac
-- **An account with a supported provider**: Claude, OpenAI Codex, Z.ai GLM or Kimi Code
+- **An account with a supported provider**: Claude, OpenAI Codex, Z.ai GLM, Kimi Code or Google Antigravity
 
 **Authentication** (choose one method):
 - **Easiest**: [Claude Code](https://claude.com/claude-code) installed and logged in - App automatically uses CLI credentials (v2.2.2+)
@@ -331,6 +331,22 @@ monthly total. Missing quotas stay hidden. Select which quota drives the menu
 bar; large and extra-large widgets support up to eight displayed accounts and
 label monthly data explicitly. OpenCode Go and Moonshot's pay-as-you-go API are
 separate services.
+
+## Google Antigravity Profiles (local integration)
+
+Create a profile with **Antigravity**. The tracker reads quota by running your
+own signed-in `agy` CLI (`agy usage --output-format json`; older versions use
+`agy --print /usage`). It sends no prompt, uses no tokens and stores no Google
+credential. `agy` is found in `~/.local/bin`, Homebrew, `/usr/local/bin`, your
+`PATH`, or T3 Code's bundled copy; a custom path can be set in the profile's
+Antigravity settings. Select **Test and Save** to bind the profile.
+
+Antigravity reports separate quotas for Claude & GPT models and for Gemini
+models. The popover lists every window; the menu bar, widgets, history and
+alerts follow the pool selected in settings (Claude & GPT by default). `agy`
+has one Google login, so Antigravity profiles share one CLI call per refresh.
+If Google asks to verify the account, run `agy` in Terminal and follow its
+link; the tracker never opens a browser or logs the link.
 
 Want another provider? The architecture is additive - see `docs/ADDING_A_PROVIDER.md`.
 
