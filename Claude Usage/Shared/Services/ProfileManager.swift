@@ -94,6 +94,7 @@ class ProfileManager: ObservableObject {
             codexConfiguration: provider == .codex ? copySettingsFrom?.codexConfiguration : nil,
             zaiConfiguration: provider == .zai ? (copySettingsFrom?.zaiConfiguration ?? ZAIProfileConfiguration()) : ZAIProfileConfiguration(),
             kimiConfiguration: provider == .kimi ? (copySettingsFrom?.kimiConfiguration ?? KimiProfileConfiguration()) : KimiProfileConfiguration(),
+            antigravityConfiguration: provider == .antigravity ? (copySettingsFrom?.antigravityConfiguration ?? AntigravityProfileConfiguration()) : AntigravityProfileConfiguration(),
             hasCliAccount: false,
             iconConfig: iconConfig,
             refreshInterval: copySettingsFrom?.refreshInterval ?? 30.0,
@@ -108,6 +109,23 @@ class ProfileManager: ObservableObject {
 
         LoggingService.shared.log("Created new profile: \(newProfile.name)")
         return newProfile
+    }
+
+    /// Moves a profile `offset` positions within the list (negative = up).
+    /// The stored order drives the menu bar and the widget layout.
+    @discardableResult
+    func moveProfile(_ id: UUID, by offset: Int) -> Bool {
+        guard offset != 0, let index = profiles.firstIndex(where: { $0.id == id }) else { return false }
+        let destination = min(max(index + offset, 0), profiles.count - 1)
+        guard destination != index else { return false }
+
+        var candidates = profiles
+        let profile = candidates.remove(at: index)
+        candidates.insert(profile, at: destination)
+        guard persist(candidates) else { return false }
+        profiles = candidates
+        LoggingService.shared.log("Moved profile '\(profile.name)' from position \(index) to \(destination)")
+        return true
     }
 
     @discardableResult

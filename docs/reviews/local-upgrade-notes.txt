@@ -1,4 +1,18 @@
-Claude Usage Tracker - YuryYudin fork v3.4.0 (2026-11-02)
+Claude Usage Tracker - YuryYudin fork v3.4.0, build 28 (2026-12-17)
+
+BUILD 27-28 CHANGES
+Adds Google Antigravity quota through the user's signed-in agy CLI (found in
+~/.local/bin, Homebrew, /usr/local/bin, PATH, or T3 Code's bundled copy). No
+prompt is sent, no tokens are used and no Google credential is stored. Each
+Antigravity profile chooses the Claude & GPT or Gemini pool for the menu bar,
+widgets and alerts; the popover lists every window.
+Profiles can be reordered with the up/down arrows in Settings > Manage
+Profiles; desktop widgets show displayed profiles in that order.
+Includes upstream fixes #371 (Keychain re-verification on every refresh),
+#386 (crash switching profile from the popover) and #392 (reset times without
+fractional seconds), and history fixes for windows that start, expire unused
+or briefly report no reset. The widget snapshot format is version 6: install
+the app and its widget together. Existing profiles are unchanged.
 
 Includes upstream provider integration, retained Codex local/SSH support, GLM/z.ai,
 and large/extra-large overview widgets for up to eight accounts. See the v3.4.0 tag for the release source.

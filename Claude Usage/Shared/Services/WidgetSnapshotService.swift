@@ -82,6 +82,7 @@ final class WidgetSnapshotService {
             case .codex: provider = .codex
             case .zai: provider = .zai
             case .kimi: provider = .kimi
+            case .antigravity: provider = .antigravity
             case .unsupported: return nil
             }
             let primary = usage.primaryQuota

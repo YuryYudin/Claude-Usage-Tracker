@@ -396,6 +396,32 @@ struct ProfileRow: View {
             // Actions
             HStack(spacing: 8) {
                 if !isEditing {
+                    // Reorder Buttons (order drives menu bar and widget layout)
+                    if profileManager.profiles.count > 1 {
+                        let index = profileManager.profiles.firstIndex(where: { $0.id == profile.id })
+                        Button(action: {
+                            profileManager.moveProfile(profile.id, by: -1)
+                        }) {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 11))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index == 0)
+                        .opacity(index == 0 ? 0.3 : 1)
+                        .help("profiles.move_up".localized)
+
+                        Button(action: {
+                            profileManager.moveProfile(profile.id, by: 1)
+                        }) {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index == profileManager.profiles.count - 1)
+                        .opacity(index == profileManager.profiles.count - 1 ? 0.3 : 1)
+                        .help("profiles.move_down".localized)
+                    }
+
                     // Rename Button
                     Button(action: {
                         editedName = profile.name

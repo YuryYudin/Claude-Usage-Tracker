@@ -441,8 +441,8 @@ class MenuBarManager: NSObject, ObservableObject {
             updateMenuBarDisplay(with: profile.iconConfig)
         }
 
-        // 4. Recreate popover with new profile data
-        recreatePopover()
+        // 4. Close the popover; it shows the new profile's data when reopened
+        closePopoverForProfileSwitch()
 
         // 5. Trigger immediate refresh if any credentials are available, including
         // system Keychain CLI fallback used by ClaudeAPIService.
@@ -454,30 +454,13 @@ class MenuBarManager: NSObject, ObservableObject {
         }
     }
 
-    private func recreatePopover() {
-        // Close existing popover if open
+    private func closePopoverForProfileSwitch() {
+        // Only close the popover. Replacing the NSPopover here crashed on
+        // macOS 26 (main-thread stack overflow in popover layout). The next
+        // open builds fresh content for the new profile in togglePopover.
         if popover?.isShown == true {
             closePopover()
         }
-
-        // Recreate popover with fresh content
-        let newPopover = NSPopover()
-        newPopover.contentSize = Constants.WindowSizes.popoverSize
-        newPopover.behavior = .semitransient
-        // Disabled to avoid an infinite layout-recursion crash on macOS 26/27.
-        // The hosting controller's sizingOptions/preferredContentSize (PR #200)
-        // keep the popover sized to its content; with animation on, each animated
-        // resize re-triggers layout (updateAnimatedWindowSize -> setFrame -> layout)
-        // and never converges, overflowing the main-thread stack. Disabling only the
-        // animation breaks the loop while preserving content sizing/positioning.
-        // See Discussion #64.
-        newPopover.animates = false
-        newPopover.delegate = self
-        newPopover.contentViewController = createContentViewController()
-
-        self.popover = newPopover
-
-        LoggingService.shared.log("MenuBarManager: Popover recreated for profile switch")
     }
 
     private func updateMenuBarDisplay(with config: MenuBarIconConfiguration) {
@@ -1334,22 +1317,14 @@ class MenuBarManager: NSObject, ObservableObject {
             return
         }
 
-        if let quotas = newUsage.quotaWindows,
-           !quotas.contains(where: { $0.role == .session && $0.resetTime != nil }) { return }
         let lastKnown = lastKnownSessionResetTime[profileId]
         let newResetTime = newUsage.sessionResetTime
+        let decision = ResetDetection.evaluate(lastKnown: lastKnown, new: newResetTime,
+                                               hasPreviousSample: previousUsage != nil, now: Date())
 
-        // First time seeing this profile - just record the reset time
-        if lastKnown == nil {
-            lastKnownSessionResetTime[profileId] = newResetTime
-            return
-        }
-
-        // Check if reset time moved beyond API jitter (indicates a reset occurred).
-        // Compare in both directions to handle clock changes and backward time jumps.
-        if ResetDetection.isReset(from: lastKnown!, to: newResetTime) {
+        if decision.isReset {
             // Reset detected! Record snapshot of the previous usage
-            LoggingService.shared.log("History: Session reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown!), New: \(newResetTime)")
+            LoggingService.shared.log("History: Session reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown.map { "\($0)" } ?? "none"), New: \(newResetTime)")
             if let prevUsage = previousUsage {
                 let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
                 UsageHistoryService.shared.recordSessionReset(
@@ -1367,7 +1342,7 @@ class MenuBarManager: NSObject, ObservableObject {
         }
 
         // Update the last known reset time
-        lastKnownSessionResetTime[profileId] = newResetTime
+        lastKnownSessionResetTime[profileId] = decision.nextKnown
     }
 
     /// Checks if a weekly reset occurred and records a snapshot if so
@@ -1376,23 +1351,17 @@ class MenuBarManager: NSObject, ObservableObject {
         previousUsage: ClaudeUsage?,
         newUsage: ClaudeUsage
     ) {
-        if let quotas = newUsage.quotaWindows,
-           !quotas.contains(where: { $0.role == .weekly && $0.resetTime != nil }) { return }
         let lastKnown = lastKnownWeeklyResetTime[profileId]
         let newResetTime = newUsage.weeklyResetTime
-
-        // First time seeing this profile - just record the reset time
         if lastKnown == nil {
-            lastKnownWeeklyResetTime[profileId] = newResetTime
             LoggingService.shared.log("History: Initial weekly reset time for profile \(profileId.uuidString.prefix(8)): \(newResetTime)")
-            return
         }
+        let decision = ResetDetection.evaluate(lastKnown: lastKnown, new: newResetTime,
+                                               hasPreviousSample: previousUsage != nil, now: Date())
 
-        // Check if reset time moved beyond API jitter (indicates a reset occurred).
-        // Compare in both directions to handle clock changes and backward time jumps.
-        if ResetDetection.isReset(from: lastKnown!, to: newResetTime) {
+        if decision.isReset {
             // Reset detected! Record snapshot of the previous usage
-            LoggingService.shared.log("History: Weekly reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown!), New: \(newResetTime)")
+            LoggingService.shared.log("History: Weekly reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown.map { "\($0)" } ?? "none"), New: \(newResetTime)")
             if let prevUsage = previousUsage {
                 let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
                 UsageHistoryService.shared.recordWeeklyReset(
@@ -1410,7 +1379,7 @@ class MenuBarManager: NSObject, ObservableObject {
         }
 
         // Update the last known reset time
-        lastKnownWeeklyResetTime[profileId] = newResetTime
+        lastKnownWeeklyResetTime[profileId] = decision.nextKnown
     }
 
     /// Checks if a billing cycle reset occurred and records a snapshot if so
