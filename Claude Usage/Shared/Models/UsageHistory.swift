@@ -333,4 +333,23 @@ enum ResetDetection {
     static func isReset(from previous: Date, to new: Date) -> Bool {
         abs(new.timeIntervalSince(previous)) > tolerance
     }
+
+    /// Decides whether a new sample ends the tracked window, and which reset
+    /// time to remember. `.distantFuture` means the provider reported no reset:
+    /// the window has not started.
+    /// - A window that had a reset in the past and now reports none has ended.
+    /// - A window whose reset is still ahead and briefly reports none is kept.
+    /// - A first sighting, a window starting from "not started", or a sample
+    ///   with no previous reading (e.g. after the tracked quota changed) only
+    ///   sets the remembered value.
+    static func evaluate(lastKnown: Date?, new: Date, hasPreviousSample: Bool,
+                         now: Date) -> (isReset: Bool, nextKnown: Date) {
+        let started = lastKnown.flatMap { $0 == .distantFuture ? nil : $0 }
+        if new == .distantFuture {
+            guard let started else { return (false, .distantFuture) }
+            return started <= now ? (hasPreviousSample, .distantFuture) : (false, started)
+        }
+        guard let started, hasPreviousSample else { return (false, new) }
+        return (isReset(from: started, to: new), new)
+    }
 }

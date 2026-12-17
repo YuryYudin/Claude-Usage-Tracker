@@ -86,6 +86,9 @@ struct AntigravityUsage: Equatable {
         let session = selected.first { $0.role == .session }
         let weekly = selected.first { $0.role == .weekly }
         usage.sessionAvailable = session != nil
+        // A pool with only a weekly window has no session limit, so the menu
+        // bar does not show the weekly value twice (as for Codex weekly-only plans).
+        usage.hasSessionLimit = !(session == nil && weekly != nil)
         usage.weeklyAvailable = weekly != nil
         usage.sessionPercentage = session?.usedPercentage ?? 0
         usage.sessionResetTime = session?.resetTime ?? .distantFuture

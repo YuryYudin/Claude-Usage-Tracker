@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 struct AntigravitySettingsView: View {
     @StateObject private var manager = ProfileManager.shared
+    /// Pools from the last reading, kept while a pool change refetches.
+    @State private var knownPools: [(id: String, label: String)] = []
 
     var body: some View {
         if let profile = manager.activeProfile, profile.provider == .antigravity {
@@ -11,27 +13,43 @@ struct AntigravitySettingsView: View {
                     SettingsPageHeader(title: "antigravity.title".localized, subtitle: "antigravity.subtitle".localized)
                     AntigravityConnectionEditor(profileID: profile.id)
                         .id(profile.id)
-                    if let usage = profile.claudeUsage, let quotas = usage.quotaWindows, !quotas.isEmpty {
+                    if !currentPools(profile).isEmpty {
                         SettingsSectionCard(title: "antigravity.pool".localized) {
                             Picker("antigravity.pool".localized, selection: Binding(
                                 get: { profile.antigravityConfiguration.selectedPoolID ?? "" },
                                 set: { selected in select(pool: selected.nilIfBlank, profileID: profile.id) }
                             )) {
                                 Text("antigravity.pool.automatic".localized).tag("")
-                                ForEach(pools(in: quotas), id: \.id) { Text($0.label).tag($0.id) }
+                                ForEach(currentPools(profile), id: \.id) { Text($0.label).tag($0.id) }
                             }
                             .labelsHidden()
                             Text("antigravity.pool.help".localized)
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(usage.lastUpdated.formatted(date: .abbreviated, time: .standard))
-                                .font(.caption).foregroundStyle(.secondary)
+                            if let usage = profile.claudeUsage {
+                                Text(usage.lastUpdated.formatted(date: .abbreviated, time: .standard))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                ProgressView().controlSize(.small)
+                            }
                         }
                     }
                 }
                 .padding()
             }
+            .onAppear { remember(profile) }
+            .onChangeCompat(of: profile.claudeUsage?.lastUpdated) { _ in remember(profile) }
         }
+    }
+
+    private func currentPools(_ profile: Profile) -> [(id: String, label: String)] {
+        let pools = pools(in: profile.claudeUsage?.quotaWindows ?? [])
+        return pools.isEmpty ? knownPools : pools
+    }
+
+    private func remember(_ profile: Profile) {
+        let pools = pools(in: profile.claudeUsage?.quotaWindows ?? [])
+        if !pools.isEmpty { knownPools = pools }
     }
 
     private func pools(in quotas: [UsageQuota]) -> [(id: String, label: String)] {
@@ -85,6 +103,7 @@ private struct AntigravityConnectionEditor: View {
     @State private var errorMessage: String?
     @State private var busy = false
     @State private var operation: Task<Void, Never>?
+    @State private var detection: Task<Void, Never>?
 
     private var profile: Profile? { manager.profiles.first { $0.id == profileID } }
     private let service = AntigravityCLIService.shared
@@ -128,17 +147,18 @@ private struct AntigravityConnectionEditor: View {
             detect()
         }
         .onChangeCompat(of: executablePath) { _ in detect() }
-        .onDisappear { operation?.cancel() }
+        .onDisappear { operation?.cancel(); detection?.cancel() }
     }
 
     private func detect() {
         let path = executablePath.nilIfBlank
         detected = service.executable(configuredPath: path)
         version = nil
+        detection?.cancel()
         guard detected != nil else { return }
-        Task {
+        detection = Task {
             let found = await service.version(configuredPath: path)
-            if executablePath.nilIfBlank == path { version = found }
+            if !Task.isCancelled, executablePath.nilIfBlank == path { version = found }
         }
     }
 

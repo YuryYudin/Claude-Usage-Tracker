@@ -14,7 +14,7 @@ import Foundation
 /// carries a session token. Neither is ever logged or shown; errors carry
 /// only `sanitized` text.
 enum AntigravityUsageParser {
-    enum Failure: Equatable {
+    nonisolated enum Failure: Equatable, Sendable {
         case signInRequired
         case verificationRequired
         case modelTurn
@@ -37,7 +37,9 @@ enum AntigravityUsageParser {
         }
 
         let reported = objects.compactMap { ($0["error"] as? String)?.nilIfBlank }.first
-        if let text = reported ?? stderr.nilIfBlank {
+        // A plain-text sign-in prompt may arrive on stdout with nothing on stderr.
+        let plain = objects.isEmpty ? String(decoding: stdout, as: UTF8.self).nilIfBlank : nil
+        if let text = reported ?? stderr.nilIfBlank ?? plain.flatMap({ showsInteractivePrompt($0) ? $0 : nil }) {
             let failure = classify(text)
             throw error(failure, details: sanitized(text))
         }
@@ -46,12 +48,12 @@ enum AntigravityUsageParser {
 
     /// Whether `text` (stdout or stderr) shows that agy is waiting for the
     /// user in a browser. Such a process is stopped instead of awaited.
-    static func showsInteractivePrompt(_ text: String) -> Bool {
+    nonisolated static func showsInteractivePrompt(_ text: String) -> Bool {
         let failure = classify(text)
         return failure == .signInRequired || failure == .verificationRequired
     }
 
-    static func classify(_ text: String) -> Failure {
+    nonisolated static func classify(_ text: String) -> Failure {
         let lower = text.lowercased()
         if lower.contains("eligib") || lower.contains("verify your account") { return .verificationRequired }
         if lower.contains("authentication required") || lower.contains("not logged in")
@@ -85,7 +87,7 @@ enum AntigravityUsageParser {
     /// First line only, with URLs and email addresses removed, at most 200 characters.
     static func sanitized(_ text: String) -> String {
         var line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        line = line.replacingOccurrences(of: #"https?://\S+"#, with: "<url>", options: .regularExpression)
+        line = line.replacingOccurrences(of: #"https?://\S+"#, with: "<url>", options: [.regularExpression, .caseInsensitive])
         line = line.replacingOccurrences(of: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
                                          with: "<email>", options: .regularExpression)
         return String(line.trimmingCharacters(in: .whitespaces).prefix(200))
@@ -123,8 +125,9 @@ enum AntigravityUsageParser {
             return (group["buckets"] as? [[String: Any]] ?? []).compactMap { item in
                 guard item["disabled"] as? Bool != true,
                       let id = (item["id"] as? String)?.nilIfBlank,
-                      let fraction = (item["remaining_fraction"] as? NSNumber)?.doubleValue,
-                      fraction.isFinite else { return nil }
+                      let number = item["remaining_fraction"] as? NSNumber,
+                      CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      case let fraction = number.doubleValue, fraction.isFinite else { return nil }
                 return AntigravityBucket(
                     id: id, poolID: poolID(bucketID: id, groupName: groupName), groupName: groupName,
                     name: (item["name"] as? String)?.nilIfBlank, window: (item["window"] as? String)?.nilIfBlank,

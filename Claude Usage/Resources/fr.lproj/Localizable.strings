@@ -1215,3 +1215,4 @@
 "antigravity.error.failed" = "agy could not read the Antigravity quota. The previous reading is retained.";
 "antigravity.error.timeout" = "agy did not answer in time. The previous reading is retained.";
 "antigravity.error.version" = "agy %@ is too old to read quota safely. Update agy.";
+"antigravity.error.version_unknown" = "Could not determine the agy version, so quota was not read. It is retried on the next refresh.";

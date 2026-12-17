@@ -151,7 +151,8 @@ final class AntigravityProviderTests: XCTestCase {
         XCTAssertEqual(try AntigravityCLIVersion.usageArguments(for: .init(major: 1, minor: 5, patch: 22)).first, "usage")
         XCTAssertEqual(try AntigravityCLIVersion.usageArguments(for: .init(major: 1, minor: 5, patch: 21)),
                        ["--print", "/usage", "--output-format", "json", "--print-timeout", "20s"])
-        XCTAssertEqual(try AntigravityCLIVersion.usageArguments(for: nil).first, "usage")
+        // Without a known version nothing is run: an old agy could start a model turn.
+        XCTAssertThrowsError(try AntigravityCLIVersion.usageArguments(for: nil))
         XCTAssertThrowsError(try AntigravityCLIVersion.usageArguments(for: .init(major: 1, minor: 1, patch: 10)))
     }
 
@@ -310,6 +311,115 @@ final class AntigravityProviderTests: XCTestCase {
         XCTAssertEqual(decoded.profiles.first?.provider, .antigravity)
     }
 
+    // MARK: - Review regressions
+
+    func testLocatorRejectsDirectories() throws {
+        let home = try temporaryDirectory()
+        let directory = home.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: directory.path), "precondition: macOS reports directories as executable")
+        XCTAssertNil(AntigravityCLILocator.resolve(configuredPath: directory.path, environment: [:], home: home.path))
+        XCTAssertNil(AntigravityCLILocator.resolve(configuredPath: nil, environment: ["AGY_BIN": directory.path, "PATH": ""], home: home.path))
+        let agyDirectory = home.appendingPathComponent("tools/agy")
+        try FileManager.default.createDirectory(at: agyDirectory, withIntermediateDirectories: true)
+        XCTAssertNil(AntigravityCLILocator.resolve(configuredPath: nil,
+            environment: ["PATH": agyDirectory.deletingLastPathComponent().path], home: home.path))
+    }
+
+    func testFailedVersionProbeIsRetriedNotCached() async throws {
+        var probes = 0
+        var slow = true
+        let fixture = self.fixture
+        let service = AntigravityCLIService(now: { self.date }, locate: { _ in URL(fileURLWithPath: "/stub/agy") },
+            runner: { _, arguments, _, _, _, _ in
+                if arguments == ["--version"] {
+                    probes += 1
+                    return AntigravityProcessResult(exitCode: nil, stdout: Data(), stderr: "", timedOut: slow, stoppedEarly: false)
+                        .with(stdout: slow ? Data() : Data("1.5.21".utf8))
+                }
+                XCTAssertEqual(arguments.first, "--print", "1.5.21 needs print mode")
+                return AntigravityProcessResult(exitCode: 0, stdout: fixture, stderr: "", timedOut: false, stoppedEarly: false)
+            })
+        do { _ = try await service.fetchUsage(configuredPath: nil); XCTFail("an unknown version must not run a command") }
+        catch { XCTAssertEqual((error as? AppError)?.message, "antigravity.error.version_unknown".localized) }
+        slow = false
+        _ = try await service.fetchUsage(configuredPath: nil)
+        _ = try await service.fetchUsage(configuredPath: nil, forceRefresh: true)
+        XCTAssertEqual(probes, 2, "a parsed version is cached; a failed probe is not")
+    }
+
+    func testCancellingTheOnlyCallerStopsAgy() async throws {
+        let marker = try temporaryDirectory().appendingPathComponent("finished")
+        let stub = try script("[ \"$1\" = --version ] && { echo 1.6.0; exit 0; }; sleep 20; touch '\(marker.path)'")
+        let service = AntigravityCLIService(maxAge: 0, locate: { _ in stub })
+        let start = Date()
+        let task = Task { try await service.fetchUsage(configuredPath: nil) }
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("expected cancellation") } catch {}
+        XCTAssertLessThan(Date().timeIntervalSince(start), 6)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+
+        // The cancelled read is gone, so the next call starts a new one.
+        let next = Task { try await service.fetchUsage(configuredPath: nil) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        next.cancel()
+        do { _ = try await next.value; XCTFail("expected cancellation") } catch {}
+    }
+
+    func testRunnerCancellationStillTerminatesBeforeKill() async throws {
+        let log = try temporaryDirectory().appendingPathComponent("term")
+        let stub = try script("trap 'touch \(log.path); exit 0' TERM; while :; do sleep 0.1; done")
+        let task = Task {
+            try await AntigravityProcessRunner.run(executable: stub, arguments: [], environment: [:],
+                                                   currentDirectory: nil, timeout: 20)
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("expected cancellation") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: log.path), "SIGTERM is delivered with a grace period")
+    }
+
+    func testPlainTextPromptOnStdoutAndBooleanFractions() {
+        assertFailure(stdout: Data("Authentication required. Please visit the URL to sign in: https://x/?code=SECRET\n".utf8),
+                      stderr: "", code: .providerAuthExpired, message: "antigravity.error.sign_in")
+        let data = Data(#"{"groups":[{"name":"g","buckets":[{"id":"g-5h","window":"5h","remaining_fraction":true},{"id":"g-weekly","window":"weekly","remaining_fraction":0.5}]}]}"#.utf8)
+        XCTAssertEqual(try AntigravityUsageParser.parse(stdout: data, now: date).buckets.map(\.id), ["g-weekly"])
+        XCTAssertEqual(AntigravityUsageParser.sanitized("see HTTPS://EXAMPLE.COM/x?t=SECRET now"), "see <url> now")
+    }
+
+    func testWeeklyOnlyPoolHasNoSessionLimit() throws {
+        let data = Data(#"{"groups":[{"name":"Gemini models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.5,"reset_time":"2026-11-05T00:00:00Z"}]}]}"#.utf8)
+        let usage = try AntigravityUsageParser.parse(stdout: data, now: date).sharedUsage(configuration: .init())
+        XCTAssertFalse(usage.hasSessionLimit)
+        XCTAssertEqual(usage.primaryQuota?.id, "gemini-weekly")
+        XCTAssertEqual(usage.primaryQuota?.usedPercentage, 50)
+        XCTAssertTrue(try AntigravityUsageParser.parse(stdout: fixture, now: date).sharedUsage(configuration: .init()).hasSessionLimit)
+    }
+
+    func testResetDetectionAcrossNotStartedWindows() {
+        let now = date
+        let past = now.addingTimeInterval(-60), future = now.addingTimeInterval(3600), later = now.addingTimeInterval(5 * 3600)
+        // First sighting and a window starting from "not started" only remember the reset.
+        XCTAssertFalse(ResetDetection.evaluate(lastKnown: nil, new: future, hasPreviousSample: true, now: now).isReset)
+        XCTAssertEqual(ResetDetection.evaluate(lastKnown: .distantFuture, new: future, hasPreviousSample: true, now: now).nextKnown, future)
+        XCTAssertFalse(ResetDetection.evaluate(lastKnown: .distantFuture, new: future, hasPreviousSample: true, now: now).isReset)
+        // A used window that expired back to "not started" is a reset, recorded once.
+        let expired = ResetDetection.evaluate(lastKnown: past, new: .distantFuture, hasPreviousSample: true, now: now)
+        XCTAssertTrue(expired.isReset)
+        XCTAssertEqual(expired.nextKnown, .distantFuture)
+        XCTAssertFalse(ResetDetection.evaluate(lastKnown: .distantFuture, new: .distantFuture, hasPreviousSample: true, now: now).isReset)
+        // A window still running that briefly reports no reset is kept, not reset.
+        let transient = ResetDetection.evaluate(lastKnown: future, new: .distantFuture, hasPreviousSample: true, now: now)
+        XCTAssertFalse(transient.isReset)
+        XCTAssertEqual(transient.nextKnown, future)
+        // Ordinary resets and jitter are unchanged.
+        XCTAssertTrue(ResetDetection.evaluate(lastKnown: past, new: later, hasPreviousSample: true, now: now).isReset)
+        XCTAssertFalse(ResetDetection.evaluate(lastKnown: future, new: future.addingTimeInterval(30), hasPreviousSample: true, now: now).isReset)
+        // Without a previous reading (e.g. after switching pools) nothing is recorded.
+        XCTAssertFalse(ResetDetection.evaluate(lastKnown: past, new: later, hasPreviousSample: false, now: now).isReset)
+    }
+
     // MARK: - Live check (opt-in)
 
     /// Reads real quota through the installed agy. Run with
@@ -369,5 +479,13 @@ final class AntigravityProviderTests: XCTestCase {
         try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         return url
+    }
+}
+
+private extension AntigravityProcessResult {
+    func with(stdout: Data) -> AntigravityProcessResult {
+        var copy = self
+        copy.stdout = stdout
+        return copy
     }
 }

@@ -11,7 +11,7 @@ enum AntigravityCLILocator {
                         fileManager: FileManager = .default) -> URL? {
         if let configured = configuredPath?.nilIfBlank {
             let path = (configured as NSString).expandingTildeInPath
-            return fileManager.isExecutableFile(atPath: path) ? URL(fileURLWithPath: path) : nil
+            return isExecutableFile(path, fileManager) ? URL(fileURLWithPath: path) : nil
         }
         var candidates: [String] = []
         if let bin = environment["AGY_BIN"]?.nilIfBlank { candidates.append((bin as NSString).expandingTildeInPath) }
@@ -19,7 +19,7 @@ enum AntigravityCLILocator {
         for dir in (environment["PATH"] ?? "").split(separator: ":") where !dir.isEmpty {
             candidates.append("\(dir)/agy")
         }
-        if let path = candidates.first(where: fileManager.isExecutableFile(atPath:)) {
+        if let path = candidates.first(where: { isExecutableFile($0, fileManager) }) {
             return URL(fileURLWithPath: path)
         }
         return bundledByT3(home: home, fileManager: fileManager)
@@ -32,8 +32,16 @@ enum AntigravityCLILocator {
         guard let entries = try? fileManager.contentsOfDirectory(at: versions,
             includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles) else { return nil }
         return entries.map { $0.appendingPathComponent("antigravity") }
-            .filter { fileManager.isExecutableFile(atPath: $0.path) }
+            .filter { isExecutableFile($0.path, fileManager) }
             .max { modified($0, fileManager) < modified($1, fileManager) }
+    }
+
+    /// `isExecutableFile` is also true for searchable directories; a
+    /// directory is never agy. Symlinks to a file are followed.
+    static func isExecutableFile(_ path: String, _ fileManager: FileManager = .default) -> Bool {
+        var isDirectory: ObjCBool = false
+        return fileManager.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+            && fileManager.isExecutableFile(atPath: path)
     }
 
     private static func modified(_ url: URL, _ fileManager: FileManager) -> Date {
@@ -70,9 +78,14 @@ struct AntigravityCLIVersion: Comparable, Equatable {
         (lhs.major, lhs.minor, lhs.patch) < (rhs.major, rhs.minor, rhs.patch)
     }
 
-    /// Arguments for the quota read. An unparseable version gets the current command.
+    /// Arguments for the quota read. Without a known version nothing is run:
+    /// on an old agy, either command could start a model turn.
     static func usageArguments(for version: AntigravityCLIVersion?) throws -> [String] {
-        guard let version, version < usageSubcommand else { return ["usage", "--output-format", "json"] }
+        guard let version else {
+            throw AppError(code: .apiInvalidResponse, message: "antigravity.error.version_unknown".localized,
+                technicalDetails: "agy --version gave no version", isRecoverable: true)
+        }
+        if version >= usageSubcommand { return ["usage", "--output-format", "json"] }
         guard version >= minimumSupported else {
             throw AppError(code: .apiInvalidResponse,
                 message: "antigravity.error.version".localized(with: version.formatted),
@@ -83,7 +96,7 @@ struct AntigravityCLIVersion: Comparable, Equatable {
     }
 }
 
-struct AntigravityProcessResult {
+nonisolated struct AntigravityProcessResult: Sendable {
     var exitCode: Int32?
     var stdout: Data
     var stderr: String
@@ -91,16 +104,38 @@ struct AntigravityProcessResult {
     var stoppedEarly: Bool
 }
 
-/// Runs `agy` with output redirected to private temporary files rather than
-/// pipes, so a helper process that inherits the descriptors cannot keep the
-/// read open. The process is polled, stopped as soon as it asks for a browser
-/// sign-in, and killed at the deadline or when the calling task is cancelled.
-enum AntigravityProcessRunner {
+/// Runs `agy` on a background queue, never the main thread. Output goes to
+/// private temporary files rather than pipes, so a helper process that
+/// inherits the descriptors cannot keep a read open. The process is polled,
+/// stopped as soon as it asks for a browser sign-in, and stopped at the
+/// deadline or when the calling task is cancelled: SIGTERM, then SIGKILL
+/// after two seconds. The temporary files are removed once it has exited.
+nonisolated enum AntigravityProcessRunner {
     static let maximumOutputBytes = 512 * 1024
 
     static func run(executable: URL, arguments: [String], environment: [String: String],
                     currentDirectory: URL?, timeout: TimeInterval,
-                    stopWhen: @escaping (String) -> Bool = { _ in false }) async throws -> AntigravityProcessResult {
+                    stopWhen: @escaping @Sendable (String) -> Bool = { _ in false }) async throws -> AntigravityProcessResult {
+        let cancelled = CancellationFlag()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(with: Result {
+                        try runBlocking(executable: executable, arguments: arguments, environment: environment,
+                                        currentDirectory: currentDirectory, timeout: timeout,
+                                        stopWhen: stopWhen, cancelled: cancelled)
+                    })
+                }
+            }
+        } onCancel: {
+            cancelled.set()
+        }
+    }
+
+    private static func runBlocking(executable: URL, arguments: [String], environment: [String: String],
+                                    currentDirectory: URL?, timeout: TimeInterval,
+                                    stopWhen: (String) -> Bool,
+                                    cancelled: CancellationFlag) throws -> AntigravityProcessResult {
         let fileManager = FileManager.default
         let directory = fileManager.temporaryDirectory
             .appendingPathComponent("ClaudeUsage-agy-\(UUID().uuidString)", isDirectory: true)
@@ -129,19 +164,19 @@ enum AntigravityProcessRunner {
         try process.run()
 
         let deadline = Date().addingTimeInterval(timeout)
-        var timedOut = false, stoppedEarly = false, cancelled = false, polls = 0
+        var timedOut = false, stoppedEarly = false, wasCancelled = false, polls = 0
         while process.isRunning {
-            if Task.isCancelled { cancelled = true; break }
+            if cancelled.isSet { wasCancelled = true; break }
             if Date() >= deadline { timedOut = true; break }
             polls += 1
             if polls % 3 == 0, stopWhen(readText(errURL)) || stopWhen(readText(outURL)) {
                 stoppedEarly = true
                 break
             }
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            usleep(100_000)
         }
-        if process.isRunning { await stop(process) }
-        if cancelled { throw CancellationError() }
+        if process.isRunning { stop(process) }
+        if wasCancelled { throw CancellationError() }
 
         return AntigravityProcessResult(
             exitCode: process.isRunning ? nil : process.terminationStatus,
@@ -149,17 +184,13 @@ enum AntigravityProcessRunner {
             timedOut: timedOut, stoppedEarly: stoppedEarly)
     }
 
-    private static func stop(_ process: Process) async {
+    private static func stop(_ process: Process) {
         process.terminate()
-        for _ in 0..<20 where process.isRunning {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        if process.isRunning {
-            kill(process.processIdentifier, SIGKILL)
-            for _ in 0..<10 where process.isRunning {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
-        }
+        for _ in 0..<20 where process.isRunning { usleep(100_000) }
+        guard process.isRunning else { return }
+        let pid = process.processIdentifier
+        if pid > 0 { kill(pid, SIGKILL) }
+        for _ in 0..<20 where process.isRunning { usleep(50_000) }
     }
 
     private static func readData(_ url: URL) -> Data {
@@ -173,25 +204,39 @@ enum AntigravityProcessRunner {
     }
 }
 
+nonisolated final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); value = true; lock.unlock() }
+}
+
 /// Reads Antigravity quota through the user's own `agy` CLI. `agy` owns the
 /// Google login; this service stores no credential. One call serves every
 /// Antigravity profile that uses the same executable: concurrent callers
 /// share the in-flight read and a result is reused for `maxAge` seconds.
-/// Failures are not cached, so the next refresh retries.
+/// Failures are not cached, so the next refresh retries. A read whose
+/// callers have all been cancelled is stopped.
 @MainActor
 final class AntigravityCLIService {
-    typealias Runner = (URL, [String], [String: String], URL?, TimeInterval, @escaping (String) -> Bool)
+    typealias Runner = (URL, [String], [String: String], URL?, TimeInterval, @escaping @Sendable (String) -> Bool)
         async throws -> AntigravityProcessResult
 
     static let shared = AntigravityCLIService()
+
+    private struct Read {
+        let id: UUID
+        let task: Task<AntigravityUsage, Error>
+        var waiters: Int
+    }
 
     private let runner: Runner
     private let locate: (String?) -> URL?
     private let now: () -> Date
     private let maxAge: TimeInterval
-    private var versions: [String: (modified: Date?, version: AntigravityCLIVersion?)] = [:]
+    private var versions: [String: (modified: Date?, version: AntigravityCLIVersion)] = [:]
     private var cached: [String: AntigravityUsage] = [:]
-    private var inFlight: [String: Task<AntigravityUsage, Error>] = [:]
+    private var reads: [String: Read] = [:]
 
     init(maxAge: TimeInterval = 10, now: @escaping () -> Date = Date.init,
          locate: ((String?) -> URL?)? = nil, runner: Runner? = nil) {
@@ -211,47 +256,79 @@ final class AntigravityCLIService {
         return await version(of: executable)
     }
 
+    /// `forceRefresh` skips the cache and does not join a read already in
+    /// progress (it may have started before the user signed in).
     func fetchUsage(configuredPath: String?, forceRefresh: Bool = false) async throws -> AntigravityUsage {
         guard let executable = locate(configuredPath) else {
             throw AppError(code: .providerCredentialsNotFound, message: "antigravity.error.not_found".localized,
-                technicalDetails: configuredPath?.nilIfBlank == nil ? "agy not found" : "configured agy is not executable",
+                technicalDetails: configuredPath?.nilIfBlank == nil ? "agy not found" : "configured agy is not an executable file",
                 isRecoverable: true, recoverySuggestion: "antigravity.error.not_found.suggestion".localized)
         }
         let key = executable.path
         if !forceRefresh, let usage = cached[key], now().timeIntervalSince(usage.lastUpdated) < maxAge {
             return usage
         }
-        if let task = inFlight[key] { return try await task.value }
-        let task = Task { try await self.read(executable) }
-        inFlight[key] = task
-        defer { inFlight[key] = nil }
-        let usage = try await task.value
-        cached[key] = usage
-        return usage
+        let read: Read
+        if !forceRefresh, var current = reads[key] {
+            current.waiters += 1
+            reads[key] = current
+            read = current
+        } else {
+            let id = UUID()
+            let task = Task { () throws -> AntigravityUsage in
+                defer { if self.reads[key]?.id == id { self.reads[key] = nil } }
+                let usage = try await self.read(executable)
+                self.cached[key] = usage
+                return usage
+            }
+            read = Read(id: id, task: task, waiters: 1)
+            reads[key] = read
+        }
+        return try await withTaskCancellationHandler {
+            try await read.task.value
+        } onCancel: {
+            Task { @MainActor in self.waiterCancelled(key: key, id: read.id, task: read.task) }
+        }
+    }
+
+    private func waiterCancelled(key: String, id: UUID, task: Task<AntigravityUsage, Error>) {
+        guard var current = reads[key], current.id == id else { task.cancel(); return }
+        current.waiters -= 1
+        if current.waiters <= 0 {
+            reads[key] = nil
+            task.cancel()
+        } else {
+            reads[key] = current
+        }
     }
 
     private func read(_ executable: URL) async throws -> AntigravityUsage {
         let arguments = try AntigravityCLIVersion.usageArguments(for: await version(of: executable))
         let result = try await runner(executable, arguments, Self.environment(), Self.workingDirectory(),
                                       30, AntigravityUsageParser.showsInteractivePrompt)
+        try Task.checkCancellation()
         LoggingService.shared.logInfo("Antigravity: agy usage exit=\(result.exitCode.map(String.init) ?? "none") "
             + "timedOut=\(result.timedOut) stoppedEarly=\(result.stoppedEarly) "
             + "stdout=\(result.stdout.count)B stderr=\(result.stderr.utf8.count)B")
-        if result.timedOut, result.stdout.isEmpty, result.stderr.nilIfBlank == nil {
+        do {
+            return try AntigravityUsageParser.parse(stdout: result.stdout, stderr: result.stderr, now: now())
+        } catch let error as AppError where result.timedOut && error.code != .providerAuthExpired {
             throw AppError(code: .networkTimeout, message: "antigravity.error.timeout".localized,
                 technicalDetails: "agy usage did not finish in time", isRecoverable: true)
         }
-        return try AntigravityUsageParser.parse(stdout: result.stdout, stderr: result.stderr, now: now())
     }
 
+    /// A version is cached only once parsed, so a slow start after wake or a
+    /// failed probe is retried on the next refresh instead of being remembered.
     private func version(of executable: URL) async -> AntigravityCLIVersion? {
         let modified = try? FileManager.default.attributesOfItem(atPath: executable.path)[.modificationDate] as? Date
         if let entry = versions[executable.path], entry.modified == modified { return entry.version }
-        let result = try? await runner(executable, ["--version"], Self.environment(), Self.workingDirectory(), 5, { _ in false })
-        let version = result.flatMap {
-            AntigravityCLIVersion.parse(String(decoding: $0.stdout, as: UTF8.self) + "\n" + $0.stderr)
-        }
-        if result != nil { versions[executable.path] = (modified, version) }
+        guard let result = try? await runner(executable, ["--version"], Self.environment(), Self.workingDirectory(),
+                                             5, { _ in false }),
+              !result.timedOut,
+              let version = AntigravityCLIVersion.parse(String(decoding: result.stdout, as: UTF8.self) + "\n" + result.stderr)
+        else { return nil }
+        versions[executable.path] = (modified, version)
         return version
     }
 
