@@ -40,6 +40,27 @@ final class AntigravityProviderTests: XCTestCase {
         XCTAssertTrue(usage.quotaWindows?.last?.label.hasSuffix("Argon weekly") ?? false)
     }
 
+    /// `agy usage --output-format json` from agy 1.6.0 (2026-12-17), account text removed.
+    func testAgy160UsageSubcommandOutput() throws {
+        let data = Data(#"{"conversation_id":"","status":"SUCCESS","response":"<removed>","duration_seconds":0,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"command":{"name":"usage","data":{"description":"Within each group, models share a weekly limit and a 5-hour limit.","groups":[{"name":"Gemini Models","description":"Models within this group: Gemini 4 Neon","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.9992534518241882,"reset_time":"2026-11-09T08:00:00Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.9970139861106873,"reset_time":"2026-11-02T13:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1},{"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1}]}]}}}"#.utf8)
+        let snapshot = try AntigravityUsageParser.parse(stdout: data, now: date)
+        XCTAssertEqual(snapshot.poolIDs, ["gemini", "3p"])
+
+        let claude = snapshot.sharedUsage(configuration: .init())
+        XCTAssertEqual(claude.quotaWindows?.map(\.id), ["3p-5h", "3p-weekly", "gemini-5h", "gemini-weekly"])
+        XCTAssertEqual(claude.selectedQuotaID, "3p-5h")
+        XCTAssertEqual(claude.sessionPercentage, 0)
+        XCTAssertEqual(claude.sessionResetTime, .distantFuture)
+        XCTAssertNil(claude.primaryQuota?.resetTime)
+
+        let gemini = snapshot.sharedUsage(configuration: .init(selectedPoolID: "gemini"))
+        XCTAssertEqual(gemini.selectedQuotaID, "gemini-5h")
+        XCTAssertEqual(gemini.sessionPercentage, 0.30, accuracy: 0.01)
+        XCTAssertEqual(gemini.weeklyPercentage, 0.07, accuracy: 0.01)
+        XCTAssertEqual(gemini.sessionResetTime, AntigravityUsageParser.parseDate("2026-11-02T13:00:00Z"))
+        XCTAssertEqual(gemini.quotaWindows?.first?.label, "antigravity.pool.gemini".localized)
+    }
+
     func testGeminiPoolHasNoSessionAndUnstartedWindowHasNoReset() throws {
         let snapshot = try AntigravityUsageParser.parse(stdout: fixture, now: date)
         let usage = snapshot.sharedUsage(configuration: .init(selectedPoolID: "gemini"))
