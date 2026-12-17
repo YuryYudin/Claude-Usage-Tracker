@@ -1,6 +1,6 @@
-Claude Usage Tracker - YuryYudin fork v3.4.0, build 27 (2026-12-17)
+Claude Usage Tracker - YuryYudin fork v3.4.0, build 28 (2026-12-17)
 
-BUILD 27 CHANGES
+BUILD 27-28 CHANGES
 Adds Google Antigravity quota through the user's signed-in agy CLI (found in
 ~/.local/bin, Homebrew, /usr/local/bin, PATH, or T3 Code's bundled copy). No
 prompt is sent, no tokens are used and no Google credential is stored. Each

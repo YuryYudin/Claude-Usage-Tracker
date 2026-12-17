@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Distribution
 
-- Build 27. The widget snapshot format is version 6; app and widget must be updated together.
+- Build 28. The widget snapshot format is version 6; app and widget must be updated together.
 
 ## [3.4.0] - 2026-11-02
 
