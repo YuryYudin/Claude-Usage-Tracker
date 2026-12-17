@@ -1215,3 +1215,29 @@
 "kimi.error.ambiguous" = "OpenCode returned multiple active Kimi accounts. Select one in OpenCode before importing.";
 "kimi.error.retry" = "Kimi Code refresh is waiting before retrying. The previous reading is retained.";
 "kimi.error.network" = "Kimi Code could not be reached. The previous reading is retained.";
+
+/* Antigravity */
+"antigravity.title" = "Antigravity";
+"antigravity.subtitle" = "Track your Google Antigravity quota through the agy CLI";
+"antigravity.connection" = "Antigravity CLI";
+"antigravity.version" = "agy %@";
+"antigravity.path.options" = "Custom agy location";
+"antigravity.path" = "Path to agy (leave empty to find it automatically)";
+"antigravity.test" = "Test and Save";
+"antigravity.help" = "The app runs your signed-in agy CLI to read quota. It uses no tokens and stores no Google credential. Sign in once with `agy login` in Terminal. agy is found in ~/.local/bin, Homebrew, /usr/local/bin, your PATH, or T3 Code's bundled copy.";
+"antigravity.pool" = "Quota shown in the menu bar";
+"antigravity.pool.automatic" = "Automatic (Claude & GPT models)";
+"antigravity.pool.help" = "Antigravity has separate quotas for Gemini models and for Claude & GPT models. The popover lists both; the menu bar, widgets and alerts follow the one selected here.";
+"antigravity.pool.third_party" = "Claude & GPT models";
+"antigravity.pool.gemini" = "Gemini models";
+"antigravity.error.not_found" = "The agy CLI was not found.";
+"antigravity.error.not_found.suggestion" = "Install Antigravity's agy CLI, or set its location in Antigravity settings.";
+"antigravity.error.sign_in" = "agy is not signed in.";
+"antigravity.error.sign_in.suggestion" = "Run `agy login` in Terminal, then refresh.";
+"antigravity.error.verify" = "Google needs you to verify this account before Antigravity reports quota.";
+"antigravity.error.verify.suggestion" = "Run `agy` in Terminal and follow the verification link, or sign in with another account.";
+"antigravity.error.model_turn" = "agy started a model turn instead of reading quota, so the reading was discarded. Update agy.";
+"antigravity.error.output" = "agy returned no usable quota data. The previous reading is retained.";
+"antigravity.error.failed" = "agy could not read the Antigravity quota. The previous reading is retained.";
+"antigravity.error.timeout" = "agy did not answer in time. The previous reading is retained.";
+"antigravity.error.version" = "agy %@ is too old to read quota safely. Update agy.";

@@ -37,6 +37,7 @@ struct Profile: Codable, Identifiable, Equatable {
     var zaiAPIKey: String?
     var kimiAPIKey: String?
     var kimiConfiguration: KimiProfileConfiguration
+    var antigravityConfiguration: AntigravityProfileConfiguration
 
     // MARK: - CLI Account Sync Metadata
     var hasCliAccount: Bool
@@ -104,6 +105,7 @@ struct Profile: Codable, Identifiable, Equatable {
         zaiAPIKey: String? = nil,
         kimiAPIKey: String? = nil,
         kimiConfiguration: KimiProfileConfiguration = KimiProfileConfiguration(),
+        antigravityConfiguration: AntigravityProfileConfiguration = AntigravityProfileConfiguration(),
         hasCliAccount: Bool = false,
         cliAccountSyncedAt: Date? = nil,
         customKeychainServiceName: String? = nil,
@@ -137,6 +139,7 @@ struct Profile: Codable, Identifiable, Equatable {
         self.zaiAPIKey = zaiAPIKey?.nilIfBlank
         self.kimiAPIKey = kimiAPIKey?.nilIfBlank
         self.kimiConfiguration = kimiConfiguration
+        self.antigravityConfiguration = antigravityConfiguration
         self.hasCliAccount = hasCliAccount
         self.cliAccountSyncedAt = cliAccountSyncedAt
         self.customKeychainServiceName = customKeychainServiceName
@@ -170,6 +173,7 @@ struct Profile: Codable, Identifiable, Equatable {
         case codexCredentialsJSON, codexConfiguration, codexUsage
         case zaiConfiguration, zaiUsage, zaiAPIKey
         case kimiAPIKey, kimiConfiguration
+        case antigravityConfiguration
         case hasCliAccount, cliAccountSyncedAt
         case customKeychainServiceName
         case terminalLauncherSlug
@@ -205,6 +209,7 @@ struct Profile: Codable, Identifiable, Equatable {
         zaiAPIKey = try c.decodeIfPresent(String.self, forKey: .zaiAPIKey)
         kimiAPIKey = try c.decodeIfPresent(String.self, forKey: .kimiAPIKey)?.nilIfBlank
         kimiConfiguration = try c.decodeIfPresent(KimiProfileConfiguration.self, forKey: .kimiConfiguration) ?? KimiProfileConfiguration()
+        antigravityConfiguration = (try? c.decodeIfPresent(AntigravityProfileConfiguration.self, forKey: .antigravityConfiguration)) ?? AntigravityProfileConfiguration()
         hasCliAccount = try c.decodeIfPresent(Bool.self, forKey: .hasCliAccount) ?? false
         cliAccountSyncedAt = try c.decodeIfPresent(Date.self, forKey: .cliAccountSyncedAt)
         customKeychainServiceName = try c.decodeIfPresent(String.self, forKey: .customKeychainServiceName)
@@ -235,6 +240,7 @@ struct Profile: Codable, Identifiable, Equatable {
         try c.encodeIfPresent(codexUsage, forKey: .codexUsage)
         try c.encode(zaiConfiguration, forKey: .zaiConfiguration)
         if provider == .kimi { try c.encode(kimiConfiguration, forKey: .kimiConfiguration) }
+        if provider == .antigravity { try c.encode(antigravityConfiguration, forKey: .antigravityConfiguration) }
         try c.encodeIfPresent(zaiUsage, forKey: .zaiUsage)
         // Credentials live in the Keychain (per-profile items), NOT in the plist.
         // The plist on disk is world-readable cleartext — see #267.
@@ -290,6 +296,8 @@ struct Profile: Codable, Identifiable, Equatable {
             return zaiAPIKey != nil
         case .kimi:
             return kimiAPIKey?.nilIfBlank != nil
+        case .antigravity:
+            return AntigravityCLILocator.resolve(configuredPath: antigravityConfiguration.executablePath) != nil
         case .unsupported:
             return false
         }
@@ -312,6 +320,8 @@ struct Profile: Codable, Identifiable, Equatable {
             return zaiAPIKey != nil
         case .kimi:
             return kimiAPIKey?.nilIfBlank != nil
+        case .antigravity:
+            return AntigravityCLILocator.resolve(configuredPath: antigravityConfiguration.executablePath) != nil
         case .unsupported:
             return false
         }

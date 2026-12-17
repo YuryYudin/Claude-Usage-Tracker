@@ -16,9 +16,10 @@ enum Provider: Codable, Hashable, CaseIterable {
     case codex
     case zai
     case kimi
+    case antigravity
     case unsupported(String)
 
-    static let allCases: [Provider] = [.anthropic, .codex, .zai, .kimi]
+    static let allCases: [Provider] = [.anthropic, .codex, .zai, .kimi, .antigravity]
 
     init?(rawValue: String) {
         switch rawValue {
@@ -26,6 +27,7 @@ enum Provider: Codable, Hashable, CaseIterable {
         case "codex": self = .codex
         case "zai": self = .zai
         case "kimi": self = .kimi
+        case "antigravity": self = .antigravity
         default: self = .unsupported(rawValue)
         }
     }
@@ -36,6 +38,7 @@ enum Provider: Codable, Hashable, CaseIterable {
         case .codex: return "codex"
         case .zai: return "zai"
         case .kimi: return "kimi"
+        case .antigravity: return "antigravity"
         case .unsupported(let value): return value
         }
     }

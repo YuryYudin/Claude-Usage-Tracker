@@ -11,6 +11,7 @@ enum SetupMode {
     case codexSetup
     case zaiSetup
     case kimiSetup
+    case antigravitySetup
 }
 
 // MARK: - Wizard State Machine
@@ -67,6 +68,8 @@ struct SetupWizardView: View {
                         setupMode = .zaiSetup
                     case .kimi:
                         setupMode = .kimiSetup
+                    case .antigravity:
+                        setupMode = .antigravitySetup
                     case .unsupported:
                         break
                     }
@@ -94,6 +97,11 @@ struct SetupWizardView: View {
         case .manualSetup:
             manualSetupBody
 
+        case .antigravitySetup:
+            AntigravitySetupView(onDone: {
+                NotificationCenter.default.post(name: .credentialsChanged, object: nil)
+                dismiss()
+            }, onBack: { setupMode = .chooseProvider })
         case .kimiSetup:
             KimiSetupView(onDone: {
                 NotificationCenter.default.post(name: .credentialsChanged, object: nil)
@@ -1088,7 +1096,7 @@ struct ProviderChoiceSetupView: View {
                                     .font(.system(size: 14, weight: .semibold))
                                 Text(provider == .anthropic
                                      ? "setup.choose_provider.anthropic_hint".localized
-                                     : (provider == .kimi ? "kimi.subtitle".localized : (provider == .zai ? "zai.settings.subtitle".localized : "setup.choose_provider.codex_hint".localized)))
+                                     : (provider == .antigravity ? "antigravity.subtitle".localized : provider == .kimi ? "kimi.subtitle".localized : (provider == .zai ? "zai.settings.subtitle".localized : "setup.choose_provider.codex_hint".localized)))
                                     .font(.system(size: 11))
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)

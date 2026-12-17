@@ -30,6 +30,8 @@ struct ProfileAccountIdentity: Equatable {
             source = [profile.zaiAPIKey]
         case .kimi:
             source = [profile.kimiAPIKey, profile.kimiConfiguration.region.rawValue]
+        case .antigravity:
+            source = [profile.antigravityConfiguration.executablePath?.nilIfBlank]
         case .unsupported(let raw):
             source = [raw]
         }

@@ -35,6 +35,9 @@ final class CodexAuthService {
     static let shared = CodexAuthService()
     func authFileExists() -> Bool { false }
 }
+enum AntigravityCLILocator {
+    static func resolve(configuredPath: String?) -> URL? { nil }
+}
 struct ProviderDescriptor {}
 enum ProviderRegistry {
     static func descriptor(for provider: Provider) -> ProviderDescriptor {
@@ -170,6 +173,9 @@ def model_source(ref, fork, integration=False):
             for name in ("CodexSettings", "CodexUsage", "ZAISettings", "ZAIUsage"):
                 parts.append(source(ref, MODELS + name + ".swift"))
             parts.append(source(ref, MODELS + "KimiSettings.swift").split("/// A fetched snapshot")[0])
+            if "AntigravitySettings.swift" in subprocess.run(["git", "ls-tree", "--name-only", ref, MODELS],
+                    capture_output=True, text=True, cwd=ROOT).stdout:
+                parts.append(source(ref, MODELS + "AntigravitySettings.swift").split("/// One quota bucket")[0])
     for name in ("MenuBarIconConfig", "NotificationSettings", "Profile"):
         parts.append(source(ref, MODELS + name + ".swift"))
     return "\n".join(parts)

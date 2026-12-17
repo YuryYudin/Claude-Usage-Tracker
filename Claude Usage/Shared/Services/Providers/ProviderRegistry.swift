@@ -72,6 +72,14 @@ enum ProviderRegistry {
                 overageChecks: false, credits: false), credentialSections: [.kimiAccount],
             primaryWindowLabelKey: "usage.window.session", secondaryWindowLabelKey: "kimi.quota.monthly"
         ),
+        .antigravity: ProviderDescriptor(
+            id: .antigravity, displayName: "Antigravity", logoAssetName: "",
+            logoSystemSymbolFallback: "a.square.fill", statusPageURL: nil,
+            capabilities: ProviderCapabilities(tokenCounts: false, perModelBreakdown: false,
+                consoleBilling: false, cliAccountSync: false, autoStartSession: false,
+                overageChecks: false, credits: false), credentialSections: [.antigravityAccount],
+            primaryWindowLabelKey: "usage.window.session", secondaryWindowLabelKey: "usage.window.weekly"
+        ),
     ]
 
     static func descriptor(for provider: Provider) -> ProviderDescriptor {
@@ -99,6 +107,8 @@ enum ProviderRegistry {
             return ZAIUsageProvider.shared
         case .kimi:
             return KimiUsageProvider.shared
+        case .antigravity:
+            return AntigravityUsageProvider.shared
         case .unsupported:
             return UnsupportedUsageProvider()
         }

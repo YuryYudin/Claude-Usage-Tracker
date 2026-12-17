@@ -56,6 +56,7 @@ private func providerIcon(_ provider: WidgetSnapshot.ProfileEntry.Provider) -> S
     case .codex: return "chevron.left.forwardslash.chevron.right"
     case .zai: return "z.square.fill"
     case .kimi: return "moon.fill"
+    case .antigravity: return "a.square.fill"
     }
 }
 
