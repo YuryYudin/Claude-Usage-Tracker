@@ -1322,8 +1322,10 @@ class MenuBarManager: NSObject, ObservableObject {
         let lastKnown = lastKnownSessionResetTime[profileId]
         let newResetTime = newUsage.sessionResetTime
 
-        // First time seeing this profile - just record the reset time
-        if lastKnown == nil {
+        // First time seeing this profile - just record the reset time.
+        // `.distantFuture` marks a window that had not started (no reset
+        // reported), so there is no finished period to record yet.
+        if lastKnown == nil || lastKnown == .distantFuture {
             lastKnownSessionResetTime[profileId] = newResetTime
             return
         }
@@ -1364,8 +1366,9 @@ class MenuBarManager: NSObject, ObservableObject {
         let lastKnown = lastKnownWeeklyResetTime[profileId]
         let newResetTime = newUsage.weeklyResetTime
 
-        // First time seeing this profile - just record the reset time
-        if lastKnown == nil {
+        // First time seeing this profile - just record the reset time.
+        // `.distantFuture` marks a window that had not started yet.
+        if lastKnown == nil || lastKnown == .distantFuture {
             lastKnownWeeklyResetTime[profileId] = newResetTime
             LoggingService.shared.log("History: Initial weekly reset time for profile \(profileId.uuidString.prefix(8)): \(newResetTime)")
             return
